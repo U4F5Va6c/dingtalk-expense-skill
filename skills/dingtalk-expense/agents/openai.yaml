@@ -1,0 +1,4 @@
+interface:
+  display_name: "钉钉报销"
+  short_description: "整理发票、填写差旅报销明细，并在钉钉 OA 提交出差、外出和报销审批"
+  default_prompt: "使用 $dingtalk-expense 查一下还有哪些行程没报销，并整理好对应的发票和明细。"
