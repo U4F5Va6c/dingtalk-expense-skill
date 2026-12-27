@@ -339,13 +339,19 @@ def front_click(e):
         time.sleep(0.08)
 
 
+def shown(name, text):
+    """text 是否为附件 name 的显示名。钉钉把长文件名缩短成“前 8 个字符...扩展名”，例如 20260102....pdf。"""
+    m = re.fullmatch(r"(.+?)\.\.\.(\.\w+)", text)
+    return name in text or bool(m and name.startswith(m[1]) and name.endswith(m[2]))
+
+
 def upload(name, files, row=1):
     paths = [Path(f).expanduser().resolve(strict=True) for f in files]
     previous = front_pid()
     for path in paths:
         def uploaded():
-            # 附件显示文件名；图片只显示缩略图，按钮所在区域会变高
-            return sum(path.name in t for _, t, _ in nodes()), number(button_after(name, "添加", row), "AXSize", "wh")[1]
+            # 日常费用明细表里的附件（含图片）显示文件名；读不到文件名的控件看按钮所在区域是否变高
+            return sum(shown(path.name, t) for _, t, _ in nodes()), number(button_after(name, "添加", row), "AXSize", "wh")[1]
 
         for leftover in source_choices("取消"):
             press(leftover)

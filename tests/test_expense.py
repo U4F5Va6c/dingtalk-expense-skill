@@ -116,6 +116,12 @@ class DingTalkFieldTests(unittest.TestCase):
             with self.subTest(name):
                 self.assertEqual(dingtalk.match_fields(self.ITEMS, name, wanted), expected)
 
+    def test_shown_matches_full_and_shortened_names(self):
+        name = "20260102_12.00_示例公司.pdf"
+        for text, expected in ((name, True), ("20260102....pdf", True), ("20260103....pdf", False), ("20260102....png", False), ("添加附件", False)):
+            with self.subTest(text):
+                self.assertEqual(dingtalk.shown(name, text), expected)
+
 
 class ICostTests(unittest.TestCase):
     def test_merges_scrolled_snapshots_and_checks_totals(self):
