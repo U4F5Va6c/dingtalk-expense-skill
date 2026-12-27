@@ -5,6 +5,7 @@ import tempfile
 import unittest
 import zipfile
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "skills" / "dingtalk-expense" / "scripts"))
 import dingtalk  # noqa: E402
@@ -121,6 +122,52 @@ class DingTalkFieldTests(unittest.TestCase):
         for text, expected in ((name, True), ("20260102....pdf", True), ("20260103....pdf", False), ("20260102....png", False), ("添加附件", False)):
             with self.subTest(text):
                 self.assertEqual(dingtalk.shown(name, text), expected)
+
+
+class DroppingDateField:
+    """假的辅助功能接口：日期输入框丢弃直接写入的值，只有点日期格才生效。"""
+
+    # 同一日期有两个格子；10 月的日历里也有 9 月的日期
+    DAYS = [("AXCell", d, f"{d}#{n}") for d in ("2026-09-28", "2026-10-15") for n in (1, 2)]
+
+    def __init__(self):
+        self.value, self.opened, self.clicked = "2026-10-01", False, []
+
+    def nodes(self):
+        # 明细表里标签相同的单元格不是日期格
+        form = [("AXStaticText", "费用发生日期", None), ("AXTextField", "", "输入框"), ("AXCell", "2026-10-15", "明细单元格"), ("AXButton", "保存草稿", "保存草稿")]
+        return form + (self.DAYS if self.opened else [])
+
+    def AXUIElementCopyActionNames(self, e, _):
+        return 0, ["AXPress"]
+
+    def AXUIElementPerformAction(self, e, _):
+        self.opened = e == "输入框"
+        if not self.opened:
+            self.clicked.append(e)
+            self.value = e.split("#")[0]
+        return 0
+
+    def AXUIElementSetAttributeValue(self, e, name, _):
+        if name == "AXValue":
+            self.value, self.opened = "", False
+        return 0
+
+    def AXUIElementCopyAttributeValue(self, e, name, _):
+        return 0, self.value
+
+
+class DingTalkDateTests(unittest.TestCase):
+    def test_dropped_date_falls_back_to_calendar_cell(self):
+        for value, clicked in (("2026-10-15", ["2026-10-15#1"]), ("2026-08-12", []), ("2026-10-15 09:30", [])):
+            form = DroppingDateField()
+            with self.subTest(value), mock.patch.multiple(dingtalk, ax=form, nodes=form.nodes, key=mock.Mock()), mock.patch("time.sleep"), mock.patch("builtins.print"):
+                if clicked:
+                    dingtalk.set_value("费用发生日期", value)
+                else:
+                    with self.assertRaises(SystemExit):
+                        dingtalk.set_value("费用发生日期", value)
+                self.assertEqual(form.clicked, clicked)
 
 
 class ICostTests(unittest.TestCase):

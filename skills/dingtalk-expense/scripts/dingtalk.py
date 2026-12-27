@@ -205,16 +205,37 @@ def control(name, roles, row=1):
     return nth(match_fields(nodes(), name, lambda r, t: r in roles), name, row)
 
 
+def calendar_days(items):
+    """已打开的日历里的 (日期, 元素)。日历排在“保存草稿”之后，只看这之后的，避免误中明细表自己的单元格。"""
+    start = next((i for i, (_, t, _) in enumerate(items) if t == "保存草稿"), len(items))
+    return [(t, e) for r, t, e in items[start:] if r == "AXCell" and re.fullmatch(r"\d{4}-\d\d-\d\d", t)]
+
+
+def pick_day(name, day, row):
+    press(control(name, INPUTS, row))
+    days = wait(lambda: calendar_days(nodes()), f"“{name}”的日历打开")
+    hit = next((e for t, e in days if t == day), None)
+    if hit is None:
+        # shortcut: 不翻页，翻页按钮没有文字标签；在真机上确认按钮顺序后再加
+        sys.exit(f"“{name}”没有写入：直接写入后是空值，当前日历（{days[0][0]} 至 {days[-1][0]}）里又没有 {day}。请在钉钉里手动选择。")
+    press(hit)
+    time.sleep(0.5)
+
+
 def set_value(name, value, row=1):
     e = control(name, INPUTS, row)
     ax.AXUIElementPerformAction(e, "AXPress")
     ax.AXUIElementSetAttributeValue(e, "AXFocused", True)
     ax.AXUIElementSetAttributeValue(e, "AXValue", value)
     time.sleep(0.4)
-    if re.fullmatch(r"\d{4}-\d\d-\d\d( \d\d:\d\d)?", value):
+    date = re.fullmatch(r"\d{4}-\d\d-\d\d( \d\d:\d\d)?", value)
+    if date:
         key(36)  # 日期控件要按回车才生效
         time.sleep(0.5)
     got = str(get(control(name, INPUTS, row), "AXValue") or "")
+    if date and not date[1] and not got:  # 日期控件有时会丢弃直接写入的值，改为点日历
+        pick_day(name, value, row)
+        got = str(get(control(name, INPUTS, row), "AXValue") or "")
     if got.replace(",", "") != value:
         sys.exit(f"“{name}”写入后读到的是“{got}”，不是“{value}”")
     print(f"{name} = {got}")
